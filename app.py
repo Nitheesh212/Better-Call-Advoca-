@@ -1,16 +1,16 @@
-"""Better Call Advoca! — Streamlit Community Cloud Legal Assistant."""
+"""Better Call Advoca! — Clean ChatGPT-style Indian Law Assistant."""
 
 from __future__ import annotations
+
+import html
 
 import streamlit as st
 
 from src.config import (
-    AVAILABLE_GEMINI_MODELS,
     DEFAULT_EMBEDDING_MODEL,
     DEFAULT_GEMINI_MODEL,
     DISCLAIMER_TEXT,
     IFSC_DATASET_PATH,
-    LEGAL_CATEGORIES,
     LOGO_PATH,
     get_secret,
 )
@@ -25,39 +25,135 @@ st.set_page_config(
     page_title="Better Call Advoca!",
     page_icon=PAGE_ICON,
     layout="wide",
-    initial_sidebar_state="expanded",
+    initial_sidebar_state="auto",
 )
 
-# --- Brand styling (#1475bf accent) ---
+# --- Minimal ChatGPT-inspired styling (accent #1475bf) ---
 st.markdown(
     """
     <style>
+    /* Clean centered reading column like ChatGPT */
     .block-container {
-        padding-top: 1.5rem;
-        padding-bottom: 2rem;
-        max-width: 1100px;
+        max-width: 780px;
+        padding-top: 2rem;
+        padding-bottom: 5rem;
+        margin: 0 auto;
     }
-    section[data-testid="stSidebar"] h1,
-    section[data-testid="stSidebar"] h2,
-    section[data-testid="stSidebar"] h3 {
-        color: #1475bf;
+
+    /* Subtle clean header chrome */
+    header[data-testid="stHeader"] {
+        background: transparent;
     }
-    .brand-badge {
-        display: inline-block;
-        padding: 0.2rem 0.6rem;
-        border-radius: 999px;
-        background-color: rgba(20, 117, 191, 0.12);
+
+    /* Sidebar polish */
+    section[data-testid="stSidebar"] {
+        border-right: 1px solid rgba(0, 0, 0, 0.08);
+    }
+    section[data-testid="stSidebar"] .block-container {
+        padding-top: 1.25rem;
+        padding-bottom: 1.25rem;
+    }
+    .sidebar-brand {
+        display: flex;
+        align-items: center;
+        gap: 0.6rem;
+        margin-bottom: 0.75rem;
+    }
+    .sidebar-brand-title {
+        font-size: 1.05rem;
+        font-weight: 700;
         color: #1475bf;
-        font-size: 0.8rem;
+        margin: 0;
+        line-height: 1.2;
+    }
+    .sidebar-brand-sub {
+        font-size: 0.72rem;
+        color: #6b7280;
+        margin: 0;
+    }
+
+    /* Centered empty-state welcome hero */
+    .hero-wrap {
+        text-align: center;
+        margin-top: 12vh;
+        margin-bottom: 2rem;
+    }
+    .hero-title {
+        font-size: 2rem;
         font-weight: 600;
-        margin-bottom: 0.25rem;
+        letter-spacing: -0.02em;
+        margin: 0.6rem 0 0.35rem 0;
+        color: #111827;
+    }
+    .hero-sub {
+        font-size: 0.95rem;
+        color: #6b7280;
+        margin: 0;
+    }
+
+    /* Suggestion cards */
+    div[data-testid="stButton"] > button {
+        border-radius: 14px;
+        border: 1px solid rgba(17, 24, 39, 0.12);
+        padding: 0.65rem 0.9rem;
+        font-size: 0.88rem;
+        font-weight: 450;
+        text-align: left;
+        transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+    div[data-testid="stButton"] > button:hover {
+        border-color: #1475bf;
+        color: #1475bf;
+    }
+
+    /* ChatGPT-like message bubbles */
+    div[data-testid="stChatMessage"] {
+        padding: 0.6rem 0.25rem;
+        background: transparent;
+    }
+    div[data-testid="stChatMessage"]:has([data-testid="chatAvatarIcon-user"]) {
+        background-color: #f3f6fa;
+        border-radius: 18px;
+        padding: 0.75rem 1rem;
+        margin-left: 12%;
+        margin-top: 0.75rem;
+        margin-bottom: 0.5rem;
+    }
+
+    /* Rounded ChatGPT-like bottom input */
+    div[data-testid="stChatInput"] > div {
+        border-radius: 24px !important;
+        border: 1px solid rgba(17, 24, 39, 0.18) !important;
+        box-shadow: 0 2px 12px rgba(0, 0, 0, 0.05) !important;
+    }
+    div[data-testid="stChatInput"] > div:focus-within {
+        border-color: #1475bf !important;
+        box-shadow: 0 0 0 2px rgba(20, 117, 191, 0.18) !important;
+    }
+
+    /* Subtle disclaimer & footer */
+    .chat-disclaimer {
+        text-align: center;
+        font-size: 0.74rem;
+        color: #6b7280;
+        margin-top: 0.6rem;
     }
     .powered-by {
         text-align: center;
         color: #1475bf;
-        font-weight: 700;
-        font-size: 0.9rem;
+        font-weight: 600;
+        font-size: 0.78rem;
+        margin-top: 1.5rem;
     }
+
+    /* Clean subtle sources expander */
+    div[data-testid="stExpander"] {
+        border-radius: 12px;
+        border: 1px solid rgba(17, 24, 39, 0.09);
+        margin-top: 0.4rem;
+    }
+
+    /* Hide Streamlit footer & clutter */
     footer {visibility: hidden;}
     </style>
     """,
@@ -65,14 +161,18 @@ st.markdown(
 )
 
 SAMPLE_QUESTIONS = [
-    "What is the punishment for impersonating a soldier under IPC 140?",
-    "Summarize Article 21 of the Constitution of India.",
-    "What are the consequences of cheque dishonour under the Negotiable Instruments Act?",
-    "What are the main objectives of the Insolvency and Bankruptcy Code, 2016?",
+    "IPC 140 punishment?",
+    "Summarize Article 21",
+    "Cheque bounce (Sec 138)",
+    "IBC 2016 objectives",
 ]
 
+# Fixed clean defaults (no cluttered sidebar sliders)
+DEFAULT_TOP_K = 5
+DEFAULT_TEMPERATURE = 0.2
 
-@st.cache_resource(show_spinner="Loading Indian legal knowledge base...")
+
+@st.cache_resource(show_spinner="Loading legal assistant...")
 def load_retriever() -> LegalRetriever:
     chunks = ensure_chunks()
     return LegalRetriever(chunks)
@@ -81,15 +181,11 @@ def load_retriever() -> LegalRetriever:
 def render_sources(sources: list[RetrievalResult]) -> None:
     if not sources:
         return
-    with st.expander(f"Sources & Citations ({len(sources)})", expanded=False):
+    with st.expander(f"Sources ({len(sources)})", expanded=False):
         for idx, item in enumerate(sources, start=1):
             c = item.chunk
-            st.markdown(
-                f"**[S{idx}] {c.title}** — `{c.section}`  \n"
-                f"*Category:* {c.category} · *File:* `{c.source_file}` · "
-                f"*Retrieval:* {item.method} (`{item.score:.4f}`)"
-            )
-            snippet = c.text[:900] + ("…" if len(c.text) > 900 else "")
+            st.markdown(f"**[S{idx}] {c.title}** — `{c.section}`")
+            snippet = c.text[:750] + ("…" if len(c.text) > 750 else "")
             st.caption(snippet)
             if idx < len(sources):
                 st.divider()
@@ -100,87 +196,97 @@ configured_api_key = get_secret("GEMINI_API_KEY")
 configured_model = get_secret("GEMINI_MODEL", DEFAULT_GEMINI_MODEL)
 configured_emb_model = get_secret("GEMINI_EMBEDDING_MODEL", DEFAULT_EMBEDDING_MODEL)
 
-# --- Sidebar ---
+if "messages" not in st.session_state:
+    st.session_state["messages"] = []
+if "view" not in st.session_state:
+    st.session_state["view"] = "Legal Assistant"
+
+# --- Minimal ChatGPT-style Sidebar ---
 with st.sidebar:
     if LOGO_PATH.exists():
-        st.image(str(LOGO_PATH), use_container_width=True)
-    st.title("Better Call Advoca!")
-    st.caption(f"Indian Law AI Assistant  \n⚠️ *{DISCLAIMER_TEXT}*")
-
-    st.divider()
-    st.subheader("Search & Model")
-
-    model_options = list(dict.fromkeys([configured_model, *AVAILABLE_GEMINI_MODELS]))
-    selected_model = st.selectbox("Gemini model", options=model_options, index=0)
-
-    selected_categories = st.multiselect(
-        "Filter legal categories",
-        options=LEGAL_CATEGORIES,
-        default=[],
-        help="Leave empty to search across all Acts, Constitution, IPC, and Case Law.",
-    )
-
-    top_k = st.slider("Sources to retrieve", min_value=2, max_value=8, value=5)
-    temperature = st.slider("Response creativity", min_value=0.0, max_value=0.8, value=0.2, step=0.05)
-
-    use_semantic = False
-    if retriever.has_semantic_index and configured_api_key:
-        use_semantic = st.toggle(
-            "Hybrid semantic search",
-            value=True,
-            help="Fuses BM25 lexical matching with Gemini embeddings via RRF.",
+        st.image(str(LOGO_PATH), width=165)
+    else:
+        st.markdown(
+            "<div class='sidebar-brand-title'>Better Call Advoca!</div>"
+            "<div class='sidebar-brand-sub'>Indian Law AI Assistant</div>",
+            unsafe_allow_html=True,
         )
 
-    st.divider()
-    st.subheader("Knowledge Base")
-    mode_label = "Hybrid (BM25 + Gemini)" if retriever.has_semantic_index else "BM25 Lexical"
-    st.metric("Indexed legal chunks", f"{len(retriever.chunks):,}")
-    st.caption(f"Retrieval mode: **{mode_label}**")
-
-    if not configured_api_key:
-        st.warning(
-            "No `GEMINI_API_KEY` found. Add it in Streamlit Cloud **Secrets** "
-            "or a local `.env` file to generate answers."
-        )
-
-    if st.button("Clear conversation", use_container_width=True):
+    st.write("")
+    if st.button("＋ New chat", use_container_width=True, type="primary"):
         st.session_state["messages"] = []
+        st.session_state["view"] = "Legal Assistant"
         st.rerun()
 
-    st.divider()
-    st.markdown("<div class='powered-by'>⚡ Powered by Galácticos</div>", unsafe_allow_html=True)
+    st.write("")
+    active_view = st.radio(
+        "Navigation",
+        options=["Legal Assistant", "Bank IFSC Lookup"],
+        index=0 if st.session_state["view"] == "Legal Assistant" else 1,
+        label_visibility="collapsed",
+    )
+    st.session_state["view"] = active_view
 
-# --- Main Header ---
-header_col1, header_col2 = st.columns([0.11, 0.89], vertical_alignment="center")
-with header_col1:
-    if LOGO_PATH.exists():
-        st.image(str(LOGO_PATH), width=72)
-with header_col2:
-    st.markdown("<span class='brand-badge'>Indian Law RAG Assistant</span>", unsafe_allow_html=True)
-    st.title("Better Call Advoca!")
+    # Show recent user questions like a lightweight ChatGPT history list
+    user_questions = [
+        m["content"] for m in st.session_state["messages"] if m.get("role") == "user"
+    ]
+    if user_questions:
+        st.divider()
+        st.caption("Today")
+        for q in reversed(user_questions[-8:]):
+            label = q if len(q) <= 38 else q[:36].rstrip() + "…"
+            st.markdown(
+                f"<div style='font-size:0.84rem;color:#374151;padding:0.2rem 0.1rem;'>"
+                f"{html.escape(label)}</div>",
+                unsafe_allow_html=True,
+            )
 
-tab_chat, tab_ifsc = st.tabs(["Legal Assistant", "Bank IFSC Lookup"])
+    if not configured_api_key:
+        st.divider()
+        st.warning(
+            "Add `GEMINI_API_KEY` in Streamlit Cloud **Settings → Secrets** "
+            "(or local `.env`) to enable answers."
+        )
 
-# --- Tab 1: Legal Assistant Chat ---
-with tab_chat:
-    if "messages" not in st.session_state:
-        st.session_state["messages"] = []
+    st.markdown(
+        "<div class='powered-by'>⚡ Powered by Galácticos</div>",
+        unsafe_allow_html=True,
+    )
 
+# --- Main View 1: ChatGPT-style Legal Chat ---
+if st.session_state["view"] == "Legal Assistant":
     if not st.session_state["messages"]:
-        st.markdown("Ask a question about Indian statutes, IPC sections, Constitutional articles, or Supreme Court judgments:")
-        btn_cols = st.columns(2)
+        st.markdown("<div style='height:8vh;'></div>", unsafe_allow_html=True)
+        if LOGO_PATH.exists():
+            _, c_mid, _ = st.columns([0.36, 0.28, 0.36])
+            with c_mid:
+                st.image(str(LOGO_PATH), use_container_width=True)
+        st.markdown(
+            "<h1 style='text-align:center;font-weight:600;font-size:1.85rem;"
+            "letter-spacing:-0.02em;margin:0.35rem 0 0.25rem 0;'>"
+            "How can I help with Indian law today?</h1>"
+            "<p style='text-align:center;color:#6b7280;font-size:0.93rem;"
+            "margin:0 0 1.5rem 0;'>Ask about IPC sections, Constitutional Articles, "
+            "acts, or Supreme Court judgments.</p>",
+            unsafe_allow_html=True,
+        )
+        grid_cols = st.columns(2)
         for idx, sample in enumerate(SAMPLE_QUESTIONS):
-            if btn_cols[idx % 2].button(sample, key=f"sample_{idx}", use_container_width=True):
+            if grid_cols[idx % 2].button(
+                sample, key=f"sample_{idx}", use_container_width=True
+            ):
                 st.session_state["pending_prompt"] = sample
                 st.rerun()
+    else:
+        for msg in st.session_state["messages"]:
+            avatar = "⚖️" if msg["role"] == "assistant" else None
+            with st.chat_message(msg["role"], avatar=avatar):
+                st.markdown(msg["content"])
+                if msg["role"] == "assistant" and msg.get("sources"):
+                    render_sources(msg["sources"])
 
-    for msg in st.session_state["messages"]:
-        with st.chat_message(msg["role"]):
-            st.markdown(msg["content"])
-            if msg["role"] == "assistant" and msg.get("sources"):
-                render_sources(msg["sources"])
-
-    typed_prompt = st.chat_input("Ask your legal question (e.g., IPC 420, Article 21, cheque bounce)...")
+    typed_prompt = st.chat_input("Message Better Call Advoca...")
     prompt = st.session_state.pop("pending_prompt", None) or typed_prompt
 
     if prompt:
@@ -193,25 +299,25 @@ with tab_chat:
         with st.chat_message("user"):
             st.markdown(prompt)
 
-        with st.spinner("Searching legal corpus..."):
+        with st.spinner("Searching Indian legal corpus..."):
             retrieved = retriever.search(
                 query=prompt,
-                top_k=top_k,
-                categories=selected_categories or None,
+                top_k=DEFAULT_TOP_K,
+                categories=None,
                 api_key=configured_api_key,
-                use_semantic=use_semantic,
+                use_semantic=retriever.has_semantic_index,
                 embedding_model=configured_emb_model,
             )
 
-        with st.chat_message("assistant"):
+        with st.chat_message("assistant", avatar="⚖️"):
             answer = st.write_stream(
                 stream_gemini_response(
                     question=prompt,
                     results=retrieved,
                     history=prior_history,
                     api_key=configured_api_key,
-                    model=selected_model,
-                    temperature=temperature,
+                    model=configured_model,
+                    temperature=DEFAULT_TEMPERATURE,
                 )
             )
             render_sources(retrieved)
@@ -223,25 +329,33 @@ with tab_chat:
                 "sources": retrieved,
             }
         )
+        st.rerun()
 
-# --- Tab 2: Lightweight Bank IFSC Lookup ---
-with tab_ifsc:
-    st.subheader("Bank Branch & IFSC Directory")
-    st.caption(
-        "Stream-searched directly from `data/bank_ifsc.tsv.gz` on demand so it "
-        "stays out of the legal RAG index and keeps memory usage low."
+    st.markdown(
+        f"<div class='chat-disclaimer'>{DISCLAIMER_TEXT}</div>",
+        unsafe_allow_html=True,
+    )
+
+# --- Main View 2: Clean Bank IFSC Lookup ---
+else:
+    st.markdown(
+        "<h2 style='font-weight:600;margin-bottom:0.2rem;'>Bank IFSC Lookup</h2>"
+        "<p style='color:#6b7280;font-size:0.92rem;margin-bottom:1.25rem;'>"
+        "Search Indian bank branches by IFSC code, bank name, branch, city, or state.</p>",
+        unsafe_allow_html=True,
     )
     if not IFSC_DATASET_PATH.exists():
-        st.info("`data/bank_ifsc.tsv.gz` is not present in this deployment.")
+        st.info("IFSC directory data is not available in this deployment.")
     else:
         ifsc_query = st.text_input(
-            "Search by IFSC code, bank name, branch, city, or state",
+            "Search banks",
             placeholder="e.g., SBIN0000300 or Mumbai Fort HDFC",
+            label_visibility="collapsed",
         )
         if ifsc_query:
             rows = search_ifsc(ifsc_query, limit=25)
             if rows:
-                st.success(f"Showing {len(rows)} matching branch(es).")
+                st.caption(f"Showing {len(rows)} matching branch(es).")
                 st.dataframe(rows, use_container_width=True, hide_index=True)
             else:
-                st.warning("No matching bank branches found.")
+                st.info("No matching bank branches found.")

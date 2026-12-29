@@ -8,7 +8,12 @@ from typing import Iterator
 
 import requests
 
-from src.config import DEFAULT_GEMINI_MODEL, DISCLAIMER_TEXT, FALLBACK_GEMINI_MODEL
+from src.config import (
+    AVAILABLE_GEMINI_MODELS,
+    DEFAULT_GEMINI_MODEL,
+    DISCLAIMER_TEXT,
+    FALLBACK_GEMINI_MODEL,
+)
 from src.retriever import RetrievalResult
 
 SYSTEM_INSTRUCTION = (
@@ -117,10 +122,10 @@ def stream_gemini_response(
     payload = _build_payload(question, context, history, temperature)
     headers = {"Content-Type": "application/json", "x-goog-api-key": api_key}
 
-    # Retry transient 503/429 spikes and automatically fall back to the lighter model
-    attempts: list[str] = [model]
-    if model != FALLBACK_GEMINI_MODEL:
-        attempts.append(FALLBACK_GEMINI_MODEL)
+    # Retry transient 503/429/500/404 responses across available Gemini models
+    attempts: list[str] = list(
+        dict.fromkeys([model, FALLBACK_GEMINI_MODEL, *AVAILABLE_GEMINI_MODELS])
+    )
 
     last_error = ""
     for attempt_idx, target_model in enumerate(attempts):
@@ -132,19 +137,16 @@ def stream_gemini_response(
             with requests.post(
                 url, headers=headers, json=payload, stream=True, timeout=timeout
             ) as resp:
-                if resp.status_code in (429, 503, 500) and attempt_idx < len(attempts) - 1:
+                if (
+                    resp.status_code in (429, 503, 500, 404)
+                    and attempt_idx < len(attempts) - 1
+                ):
                     last_error = _friendly_error(resp.status_code, resp.text)
-                    time.sleep(1.0)
+                    time.sleep(0.6 if resp.status_code != 404 else 0.0)
                     continue
                 if resp.status_code != 200:
                     yield _friendly_error(resp.status_code, resp.text)
                     return
-
-                if attempt_idx > 0:
-                    yield (
-                        f"*(`{model}` is temporarily busy — answered using "
-                        f"`{target_model}`.)*\n\n"
-                    )
 
                 yielded_any = False
                 for raw_line in resp.iter_lines(decode_unicode=True):
@@ -169,10 +171,12 @@ def stream_gemini_response(
 
                 if yielded_any:
                     return
-                yield (
-                    "The model returned an empty response. Try rephrasing your "
-                    "question or switching models in the sidebar."
+                last_error = (
+                    "The model returned an empty response. Try rephrasing your question."
                 )
+                if attempt_idx < len(attempts) - 1:
+                    continue
+                yield last_error
                 return
         except requests.Timeout:
             last_error = "Request timed out while contacting Gemini. Please try again."
