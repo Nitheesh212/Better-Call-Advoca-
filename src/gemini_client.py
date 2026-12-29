@@ -108,9 +108,9 @@ def stream_gemini_response(
     api_key: str,
     model: str = DEFAULT_GEMINI_MODEL,
     temperature: float = 0.25,
-    timeout: int = 60,
+    timeout: tuple[int, int] = (6, 18),
 ) -> Iterator[str]:
-    """Stream tokens from Gemini API via SSE (`alt=sse`), with non-stream fallback."""
+    """Stream tokens from Gemini API via SSE (`alt=sse`) with fast failover."""
     if not api_key:
         yield (
             "Missing `GEMINI_API_KEY`. Add it in **Streamlit Community Cloud -> "
@@ -122,7 +122,7 @@ def stream_gemini_response(
     payload = _build_payload(question, context, history, temperature)
     headers = {"Content-Type": "application/json", "x-goog-api-key": api_key}
 
-    # Retry transient 503/429/500/404 responses across available Gemini models
+    # Try preferred model first, then fail over quickly across healthy models
     attempts: list[str] = list(
         dict.fromkeys([model, FALLBACK_GEMINI_MODEL, *AVAILABLE_GEMINI_MODELS])
     )
@@ -142,7 +142,7 @@ def stream_gemini_response(
                     and attempt_idx < len(attempts) - 1
                 ):
                     last_error = _friendly_error(resp.status_code, resp.text)
-                    time.sleep(0.6 if resp.status_code != 404 else 0.0)
+                    time.sleep(0.3 if resp.status_code != 404 else 0.0)
                     continue
                 if resp.status_code != 200:
                     yield _friendly_error(resp.status_code, resp.text)
@@ -179,11 +179,12 @@ def stream_gemini_response(
                 yield last_error
                 return
         except requests.Timeout:
-            last_error = "Request timed out while contacting Gemini. Please try again."
+            last_error = "Gemini took too long to respond. Please try again."
             if attempt_idx < len(attempts) - 1:
                 continue
         except requests.RequestException as exc:
-            yield f"Network error while contacting Gemini: {exc}"
-            return
+            last_error = f"Network error while contacting Gemini: {exc}"
+            if attempt_idx < len(attempts) - 1:
+                continue
 
     yield last_error or "Gemini is temporarily busy. Please try again in a moment."

@@ -256,7 +256,10 @@ with st.sidebar:
 
 # --- Main View 1: ChatGPT-style Legal Chat ---
 if st.session_state["view"] == "Legal Assistant":
-    if not st.session_state["messages"]:
+    typed_prompt = st.chat_input("Message Better Call Advoca...")
+    prompt = st.session_state.pop("pending_prompt", None) or typed_prompt
+
+    if not st.session_state["messages"] and not prompt:
         st.markdown("<div style='height:8vh;'></div>", unsafe_allow_html=True)
         if LOGO_PATH.exists():
             _, c_mid, _ = st.columns([0.36, 0.28, 0.36])
@@ -278,6 +281,10 @@ if st.session_state["view"] == "Legal Assistant":
             ):
                 st.session_state["pending_prompt"] = sample
                 st.rerun()
+        st.markdown(
+            f"<div class='chat-disclaimer'>{DISCLAIMER_TEXT}</div>",
+            unsafe_allow_html=True,
+        )
     else:
         for msg in st.session_state["messages"]:
             avatar = "⚖️" if msg["role"] == "assistant" else None
@@ -285,9 +292,6 @@ if st.session_state["view"] == "Legal Assistant":
                 st.markdown(msg["content"])
                 if msg["role"] == "assistant" and msg.get("sources"):
                     render_sources(msg["sources"])
-
-    typed_prompt = st.chat_input("Message Better Call Advoca...")
-    prompt = st.session_state.pop("pending_prompt", None) or typed_prompt
 
     if prompt:
         prior_history = [
@@ -310,16 +314,20 @@ if st.session_state["view"] == "Legal Assistant":
             )
 
         with st.chat_message("assistant", avatar="⚖️"):
-            answer = st.write_stream(
-                stream_gemini_response(
-                    question=prompt,
-                    results=retrieved,
-                    history=prior_history,
-                    api_key=configured_api_key,
-                    model=configured_model,
-                    temperature=DEFAULT_TEMPERATURE,
+            try:
+                answer = st.write_stream(
+                    stream_gemini_response(
+                        question=prompt,
+                        results=retrieved,
+                        history=prior_history,
+                        api_key=configured_api_key,
+                        model=configured_model,
+                        temperature=DEFAULT_TEMPERATURE,
+                    )
                 )
-            )
+            except Exception as exc:
+                answer = f"Something went wrong generating a response: {exc}"
+                st.error(answer)
             render_sources(retrieved)
 
         st.session_state["messages"].append(
@@ -330,11 +338,6 @@ if st.session_state["view"] == "Legal Assistant":
             }
         )
         st.rerun()
-
-    st.markdown(
-        f"<div class='chat-disclaimer'>{DISCLAIMER_TEXT}</div>",
-        unsafe_allow_html=True,
-    )
 
 # --- Main View 2: Clean Bank IFSC Lookup ---
 else:

@@ -19,11 +19,11 @@ LOGO_PATH = ROOT_DIR / "logo.png"
 # Load local .env if present (Streamlit Cloud uses st.secrets instead)
 load_dotenv(ROOT_DIR / ".env")
 
-DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
-FALLBACK_GEMINI_MODEL = "gemini-3.5-flash-lite"
+DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
+FALLBACK_GEMINI_MODEL = "gemini-3.8-flash"
 AVAILABLE_GEMINI_MODELS = [
-    "gemini-3.8-flash",
     "gemini-3.5-flash-lite",
+    "gemini-3.8-flash",
     "gemini-3.5-flash",
     "gemini-3.1-flash-lite",
 ]
