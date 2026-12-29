@@ -10,12 +10,10 @@ from src.config import (
     DEFAULT_EMBEDDING_MODEL,
     DEFAULT_GEMINI_MODEL,
     DISCLAIMER_TEXT,
-    IFSC_DATASET_PATH,
     LOGO_PATH,
     get_secret,
 )
 from src.gemini_client import stream_gemini_response
-from src.ifsc_lookup import search_ifsc
 from src.ingest import ensure_chunks
 from src.retriever import LegalRetriever, RetrievalResult
 
@@ -198,8 +196,6 @@ configured_emb_model = get_secret("GEMINI_EMBEDDING_MODEL", DEFAULT_EMBEDDING_MO
 
 if "messages" not in st.session_state:
     st.session_state["messages"] = []
-if "view" not in st.session_state:
-    st.session_state["view"] = "Legal Assistant"
 
 # --- Minimal ChatGPT-style Sidebar ---
 with st.sidebar:
@@ -215,17 +211,7 @@ with st.sidebar:
     st.write("")
     if st.button("＋ New chat", use_container_width=True, type="primary"):
         st.session_state["messages"] = []
-        st.session_state["view"] = "Legal Assistant"
         st.rerun()
-
-    st.write("")
-    active_view = st.radio(
-        "Navigation",
-        options=["Legal Assistant", "Bank IFSC Lookup"],
-        index=0 if st.session_state["view"] == "Legal Assistant" else 1,
-        label_visibility="collapsed",
-    )
-    st.session_state["view"] = active_view
 
     # Show recent user questions like a lightweight ChatGPT history list
     user_questions = [
@@ -254,111 +240,86 @@ with st.sidebar:
         unsafe_allow_html=True,
     )
 
-# --- Main View 1: ChatGPT-style Legal Chat ---
-if st.session_state["view"] == "Legal Assistant":
-    typed_prompt = st.chat_input("Message Better Call Advoca...")
-    prompt = st.session_state.pop("pending_prompt", None) or typed_prompt
+# --- ChatGPT-style Legal Chat ---
+typed_prompt = st.chat_input("Message Better Call Advoca...")
+prompt = st.session_state.pop("pending_prompt", None) or typed_prompt
 
-    if not st.session_state["messages"] and not prompt:
-        st.markdown("<div style='height:8vh;'></div>", unsafe_allow_html=True)
-        if LOGO_PATH.exists():
-            _, c_mid, _ = st.columns([0.36, 0.28, 0.36])
-            with c_mid:
-                st.image(str(LOGO_PATH), use_container_width=True)
-        st.markdown(
-            "<h1 style='text-align:center;font-weight:600;font-size:1.85rem;"
-            "letter-spacing:-0.02em;margin:0.35rem 0 0.25rem 0;'>"
-            "How can I help with Indian law today?</h1>"
-            "<p style='text-align:center;color:#6b7280;font-size:0.93rem;"
-            "margin:0 0 1.5rem 0;'>Ask about IPC sections, Constitutional Articles, "
-            "acts, or Supreme Court judgments.</p>",
-            unsafe_allow_html=True,
-        )
-        grid_cols = st.columns(2)
-        for idx, sample in enumerate(SAMPLE_QUESTIONS):
-            if grid_cols[idx % 2].button(
-                sample, key=f"sample_{idx}", use_container_width=True
-            ):
-                st.session_state["pending_prompt"] = sample
-                st.rerun()
-        st.markdown(
-            f"<div class='chat-disclaimer'>{DISCLAIMER_TEXT}</div>",
-            unsafe_allow_html=True,
-        )
-    else:
-        for msg in st.session_state["messages"]:
-            avatar = "⚖️" if msg["role"] == "assistant" else None
-            with st.chat_message(msg["role"], avatar=avatar):
-                st.markdown(msg["content"])
-                if msg["role"] == "assistant" and msg.get("sources"):
-                    render_sources(msg["sources"])
-
-    if prompt:
-        prior_history = [
-            {"role": m["role"], "content": m["content"]}
-            for m in st.session_state["messages"]
-        ]
-        st.session_state["messages"].append({"role": "user", "content": prompt})
-
-        with st.chat_message("user"):
-            st.markdown(prompt)
-
-        with st.spinner("Searching Indian legal corpus..."):
-            retrieved = retriever.search(
-                query=prompt,
-                top_k=DEFAULT_TOP_K,
-                categories=None,
-                api_key=configured_api_key,
-                use_semantic=retriever.has_semantic_index,
-                embedding_model=configured_emb_model,
-            )
-
-        with st.chat_message("assistant", avatar="⚖️"):
-            try:
-                answer = st.write_stream(
-                    stream_gemini_response(
-                        question=prompt,
-                        results=retrieved,
-                        history=prior_history,
-                        api_key=configured_api_key,
-                        model=configured_model,
-                        temperature=DEFAULT_TEMPERATURE,
-                    )
-                )
-            except Exception as exc:
-                answer = f"Something went wrong generating a response: {exc}"
-                st.error(answer)
-            render_sources(retrieved)
-
-        st.session_state["messages"].append(
-            {
-                "role": "assistant",
-                "content": str(answer),
-                "sources": retrieved,
-            }
-        )
-        st.rerun()
-
-# --- Main View 2: Clean Bank IFSC Lookup ---
-else:
+if not st.session_state["messages"] and not prompt:
+    st.markdown("<div style='height:8vh;'></div>", unsafe_allow_html=True)
+    if LOGO_PATH.exists():
+        _, c_mid, _ = st.columns([0.36, 0.28, 0.36])
+        with c_mid:
+            st.image(str(LOGO_PATH), use_container_width=True)
     st.markdown(
-        "<h2 style='font-weight:600;margin-bottom:0.2rem;'>Bank IFSC Lookup</h2>"
-        "<p style='color:#6b7280;font-size:0.92rem;margin-bottom:1.25rem;'>"
-        "Search Indian bank branches by IFSC code, bank name, branch, city, or state.</p>",
+        "<h1 style='text-align:center;font-weight:600;font-size:1.85rem;"
+        "letter-spacing:-0.02em;margin:0.35rem 0 0.25rem 0;'>"
+        "How can I help with Indian law today?</h1>"
+        "<p style='text-align:center;color:#6b7280;font-size:0.93rem;"
+        "margin:0 0 1.5rem 0;'>Ask about IPC sections, Constitutional Articles, "
+        "acts, or Supreme Court judgments.</p>",
         unsafe_allow_html=True,
     )
-    if not IFSC_DATASET_PATH.exists():
-        st.info("IFSC directory data is not available in this deployment.")
-    else:
-        ifsc_query = st.text_input(
-            "Search banks",
-            placeholder="e.g., SBIN0000300 or Mumbai Fort HDFC",
-            label_visibility="collapsed",
+    grid_cols = st.columns(2)
+    for idx, sample in enumerate(SAMPLE_QUESTIONS):
+        if grid_cols[idx % 2].button(
+            sample, key=f"sample_{idx}", use_container_width=True
+        ):
+            st.session_state["pending_prompt"] = sample
+            st.rerun()
+    st.markdown(
+        f"<div class='chat-disclaimer'>{DISCLAIMER_TEXT}</div>",
+        unsafe_allow_html=True,
+    )
+else:
+    for msg in st.session_state["messages"]:
+        avatar = "⚖️" if msg["role"] == "assistant" else None
+        with st.chat_message(msg["role"], avatar=avatar):
+            st.markdown(msg["content"])
+            if msg["role"] == "assistant" and msg.get("sources"):
+                render_sources(msg["sources"])
+
+if prompt:
+    prior_history = [
+        {"role": m["role"], "content": m["content"]}
+        for m in st.session_state["messages"]
+    ]
+    st.session_state["messages"].append({"role": "user", "content": prompt})
+
+    with st.chat_message("user"):
+        st.markdown(prompt)
+
+    with st.spinner("Searching Indian legal corpus..."):
+        retrieved = retriever.search(
+            query=prompt,
+            top_k=DEFAULT_TOP_K,
+            categories=None,
+            api_key=configured_api_key,
+            use_semantic=retriever.has_semantic_index,
+            embedding_model=configured_emb_model,
         )
-        if ifsc_query:
-            rows = search_ifsc(ifsc_query, limit=25)
-            if rows:
-                st.caption(f"Showing {len(rows)} matching branch(es).")
-                st.dataframe(rows, use_container_width=True, hide_index=True)
-            else:
-                st.info("No matching bank branches found.")
+
+    with st.chat_message("assistant", avatar="⚖️"):
+        try:
+            answer = st.write_stream(
+                stream_gemini_response(
+                    question=prompt,
+                    results=retrieved,
+                    history=prior_history,
+                    api_key=configured_api_key,
+                    model=configured_model,
+                    temperature=DEFAULT_TEMPERATURE,
+                )
+            )
+        except Exception as exc:
+            answer = f"Something went wrong generating a response: {exc}"
+            st.error(answer)
+        render_sources(retrieved)
+
+    st.session_state["messages"].append(
+        {
+            "role": "assistant",
+            "content": str(answer),
+            "sources": retrieved,
+        }
+    )
+    st.rerun()

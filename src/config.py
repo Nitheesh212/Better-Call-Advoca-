@@ -69,9 +69,6 @@ LEGAL_DATASETS: tuple[DatasetSpec, ...] = (
 
 LEGAL_CATEGORIES: list[str] = sorted({spec.category for spec in LEGAL_DATASETS})
 
-# Compressed IFSC reference kept out of RAG so it doesn't pollute legal retrieval
-IFSC_DATASET_PATH = DATA_DIR / "bank_ifsc.tsv.gz"
-
 
 def get_secret(key: str, default: str = "") -> str:
     """Read a config value from Streamlit secrets first, then environment variables."""

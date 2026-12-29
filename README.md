@@ -10,9 +10,9 @@ An AI-powered Indian legal assistant built with **Streamlit**, **format-aware hy
   - Parses `faq.txt` as complete JSON Q&A records (case name + judgment date + question + answer) instead of broken single lines.
   - Parses `ipc.txt`, `cases.txt`, and `Constitution_Of_India.txt` with proper TSV multi-line field handling.
   - Chunks 14 Indian bare acts (Contract Act, NI Act, RBI Act, Banking Regulation Act, Companies Act, IBC, CPC, IT Act, FEMA, SARFAESI, Hindu Marriage Act, Environment Protection Act, etc.) with overlap and section hints.
-  - Moves the 34,717-row IFSC directory into a compressed `data/bank_ifsc.tsv.gz` (1.4 MB) powering an on-demand **Bank IFSC Lookup** tab so it no longer pollutes legal search results.
+  - Drops noisy non-legal tabular datasets (like 34,717 IFSC rows) so legal retrieval stays clean and fast.
 - **Hybrid Retrieval (`src/retriever.py`):** Zero-dependency inverted-index **BM25** lexical search out of the box (fast, tiny RAM, strong on exact sections like `IPC 140` or `Article 21`) with optional compact **Gemini Embeddings** (`data/embeddings.npz`) fused via Reciprocal Rank Fusion (RRF).
-- **Upgraded Gemini Client (`src/gemini_client.py`):** Current model (`gemini-3.8-flash` / `gemini-3.5-flash-lite`), streaming responses, multi-turn conversation memory, system instructions enforcing `[S1]`/`[S2]` inline citations, timeouts, and clean error handling.
+- **Upgraded Gemini Client (`src/gemini_client.py`):** Fast automatic failover (`gemini-flash-lite-latest` → `gemini-3.1-flash-lite` → `gemini-3.6-flash` → `gemini-3.5-flash-lite` → `gemini-3.8-flash`), streaming responses, multi-turn conversation memory, system instructions enforcing `[S1]`/`[S2]` inline citations, and clean error handling.
 - **Safer Repo Hygiene:** Added `.gitignore`, `.env.example`, `.streamlit/config.toml`, and `.streamlit/secrets.toml.example`.
 
 ## Local Setup
@@ -57,10 +57,9 @@ streamlit run app.py
 │   ├── config.py               # Paths, secret loading, dataset catalog, model defaults
 │   ├── ingest.py               # Format-aware parsers (JSON FAQ, TSV IPC/Cases/Constitution, Bare Acts)
 │   ├── retriever.py            # BM25 + optional Gemini dense-vector hybrid retriever (RRF)
-│   ├── gemini_client.py        # Multi-turn streaming Gemini REST client with citations
-│   └── ifsc_lookup.py          # Streaming bank IFSC lookup (zero RAG pollution)
+│   └── gemini_client.py        # Multi-turn streaming Gemini REST client with citations
 ├── LawLLM/law_llm_app.py       # Backwards-compatible wrapper forwarding to app.py
-├── data/                       # Compact prebuilt index (chunks.jsonl.gz, bank_ifsc.tsv.gz)
+├── data/                       # Compact prebuilt index (chunks.jsonl.gz)
 └── .streamlit/                 # Theme config & secrets template
 ```
 
