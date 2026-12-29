@@ -158,13 +158,6 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-SAMPLE_QUESTIONS = [
-    "IPC 140 punishment?",
-    "Summarize Article 21",
-    "Cheque bounce (Sec 138)",
-    "IBC 2016 objectives",
-]
-
 # Fixed clean defaults (no cluttered sidebar sliders)
 DEFAULT_TOP_K = 5
 DEFAULT_TEMPERATURE = 0.2
@@ -241,31 +234,20 @@ with st.sidebar:
     )
 
 # --- ChatGPT-style Legal Chat ---
-typed_prompt = st.chat_input("Message Better Call Advoca...")
-prompt = st.session_state.pop("pending_prompt", None) or typed_prompt
+prompt = st.chat_input("Message Better Call Advoca...")
 
 if not st.session_state["messages"] and not prompt:
-    st.markdown("<div style='height:8vh;'></div>", unsafe_allow_html=True)
+    st.markdown("<div style='height:14vh;'></div>", unsafe_allow_html=True)
     if LOGO_PATH.exists():
         _, c_mid, _ = st.columns([0.36, 0.28, 0.36])
         with c_mid:
             st.image(str(LOGO_PATH), use_container_width=True)
     st.markdown(
-        "<h1 style='text-align:center;font-weight:600;font-size:1.85rem;"
-        "letter-spacing:-0.02em;margin:0.35rem 0 0.25rem 0;'>"
-        "How can I help with Indian law today?</h1>"
-        "<p style='text-align:center;color:#6b7280;font-size:0.93rem;"
-        "margin:0 0 1.5rem 0;'>Ask about IPC sections, Constitutional Articles, "
-        "acts, or Supreme Court judgments.</p>",
+        "<h1 style='text-align:center;font-weight:600;font-size:1.9rem;"
+        "letter-spacing:-0.02em;margin:0.5rem 0 0 0;'>"
+        "How can I help with Indian law today?</h1>",
         unsafe_allow_html=True,
     )
-    grid_cols = st.columns(2)
-    for idx, sample in enumerate(SAMPLE_QUESTIONS):
-        if grid_cols[idx % 2].button(
-            sample, key=f"sample_{idx}", use_container_width=True
-        ):
-            st.session_state["pending_prompt"] = sample
-            st.rerun()
     st.markdown(
         f"<div class='chat-disclaimer'>{DISCLAIMER_TEXT}</div>",
         unsafe_allow_html=True,
