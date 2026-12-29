@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import json
+import time
 from typing import Iterator
 
 import requests
 
-from src.config import DEFAULT_GEMINI_MODEL, DISCLAIMER_TEXT
+from src.config import DEFAULT_GEMINI_MODEL, DISCLAIMER_TEXT, FALLBACK_GEMINI_MODEL
 from src.retriever import RetrievalResult
 
 SYSTEM_INSTRUCTION = (
@@ -115,46 +116,70 @@ def stream_gemini_response(
     context = format_context(results)
     payload = _build_payload(question, context, history, temperature)
     headers = {"Content-Type": "application/json", "x-goog-api-key": api_key}
-    url = (
-        f"https://generativelanguage.googleapis.com/v1beta/models/"
-        f"{model}:streamGenerateContent?alt=sse"
-    )
 
-    try:
-        with requests.post(
-            url, headers=headers, json=payload, stream=True, timeout=timeout
-        ) as resp:
-            if resp.status_code != 200:
-                yield _friendly_error(resp.status_code, resp.text)
-                return
+    # Retry transient 503/429 spikes and automatically fall back to the lighter model
+    attempts: list[str] = [model]
+    if model != FALLBACK_GEMINI_MODEL:
+        attempts.append(FALLBACK_GEMINI_MODEL)
 
-            yielded_any = False
-            for raw_line in resp.iter_lines(decode_unicode=True):
-                if not raw_line or not raw_line.startswith("data:"):
+    last_error = ""
+    for attempt_idx, target_model in enumerate(attempts):
+        url = (
+            f"https://generativelanguage.googleapis.com/v1beta/models/"
+            f"{target_model}:streamGenerateContent?alt=sse"
+        )
+        try:
+            with requests.post(
+                url, headers=headers, json=payload, stream=True, timeout=timeout
+            ) as resp:
+                if resp.status_code in (429, 503, 500) and attempt_idx < len(attempts) - 1:
+                    last_error = _friendly_error(resp.status_code, resp.text)
+                    time.sleep(1.0)
                     continue
-                data_str = raw_line[5:].strip()
-                if not data_str or data_str == "[DONE]":
-                    continue
-                try:
-                    chunk = json.loads(data_str)
-                    candidates = chunk.get("candidates") or []
-                    if not candidates:
+                if resp.status_code != 200:
+                    yield _friendly_error(resp.status_code, resp.text)
+                    return
+
+                if attempt_idx > 0:
+                    yield (
+                        f"*(`{model}` is temporarily busy — answered using "
+                        f"`{target_model}`.)*\n\n"
+                    )
+
+                yielded_any = False
+                for raw_line in resp.iter_lines(decode_unicode=True):
+                    if not raw_line or not raw_line.startswith("data:"):
                         continue
-                    parts = candidates[0].get("content", {}).get("parts") or []
-                    for part in parts:
-                        text = part.get("text", "")
-                        if text:
-                            yielded_any = True
-                            yield text
-                except json.JSONDecodeError:
-                    continue
+                    data_str = raw_line[5:].strip()
+                    if not data_str or data_str == "[DONE]":
+                        continue
+                    try:
+                        chunk = json.loads(data_str)
+                        candidates = chunk.get("candidates") or []
+                        if not candidates:
+                            continue
+                        parts = candidates[0].get("content", {}).get("parts") or []
+                        for part in parts:
+                            text = part.get("text", "")
+                            if text:
+                                yielded_any = True
+                                yield text
+                    except json.JSONDecodeError:
+                        continue
 
-            if not yielded_any:
+                if yielded_any:
+                    return
                 yield (
                     "The model returned an empty response. Try rephrasing your "
                     "question or switching models in the sidebar."
                 )
-    except requests.Timeout:
-        yield "Request timed out while contacting Gemini. Please try again."
-    except requests.RequestException as exc:
-        yield f"Network error while contacting Gemini: {exc}"
+                return
+        except requests.Timeout:
+            last_error = "Request timed out while contacting Gemini. Please try again."
+            if attempt_idx < len(attempts) - 1:
+                continue
+        except requests.RequestException as exc:
+            yield f"Network error while contacting Gemini: {exc}"
+            return
+
+    yield last_error or "Gemini is temporarily busy. Please try again in a moment."
