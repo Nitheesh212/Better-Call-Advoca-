@@ -10,6 +10,7 @@ from src.config import (
     DEFAULT_EMBEDDING_MODEL,
     DEFAULT_GEMINI_MODEL,
     DISCLAIMER_TEXT,
+    FAVICON_PATH,
     LOGO_PATH,
     get_secret,
 )
@@ -17,7 +18,11 @@ from src.gemini_client import stream_gemini_response
 from src.ingest import ensure_chunks
 from src.retriever import LegalRetriever, RetrievalResult
 
-PAGE_ICON = str(LOGO_PATH) if LOGO_PATH.exists() else "⚖️"
+PAGE_ICON = (
+    str(FAVICON_PATH)
+    if FAVICON_PATH.exists()
+    else (str(LOGO_PATH) if LOGO_PATH.exists() else "⚖️")
+)
 
 st.set_page_config(
     page_title="Better Call Advoca!",

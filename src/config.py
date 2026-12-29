@@ -15,6 +15,7 @@ DATA_DIR = ROOT_DIR / "data"
 CHUNKS_FILE = DATA_DIR / "chunks.jsonl.gz"
 EMBEDDINGS_FILE = DATA_DIR / "embeddings.npz"
 LOGO_PATH = ROOT_DIR / "logo.png"
+FAVICON_PATH = ROOT_DIR / "favicon.png"
 
 # Load local .env if present (Streamlit Cloud uses st.secrets instead)
 load_dotenv(ROOT_DIR / ".env")
