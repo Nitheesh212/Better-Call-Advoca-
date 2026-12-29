@@ -1,0 +1,28 @@
+# Secrets & local environment
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+apikey.txt
+
+# Virtual environments & caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Legacy large FAISS/PyTorch index artifacts (exceed GitHub 100 MB limit)
+embeddings.npy
+faiss_index.bin
+documents.pkl
+processed_files.json
+
+# Raw source datasets kept local only (prebuilt compact data/ is committed instead)
+dataset/
+
+# OS / editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
