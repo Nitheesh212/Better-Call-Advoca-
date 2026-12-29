@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+from pathlib import Path
 
 import streamlit as st
 
@@ -10,7 +11,6 @@ from src.config import (
     DEFAULT_EMBEDDING_MODEL,
     DEFAULT_GEMINI_MODEL,
     DISCLAIMER_TEXT,
-    FAVICON_PATH,
     LOGO_PATH,
     get_secret,
 )
@@ -18,9 +18,10 @@ from src.gemini_client import stream_gemini_response
 from src.ingest import ensure_chunks
 from src.retriever import LegalRetriever, RetrievalResult
 
+_FAVICON_PATH = Path(__file__).resolve().parent / "favicon.png"
 PAGE_ICON = (
-    str(FAVICON_PATH)
-    if FAVICON_PATH.exists()
+    str(_FAVICON_PATH)
+    if _FAVICON_PATH.exists()
     else (str(LOGO_PATH) if LOGO_PATH.exists() else "⚖️")
 )
 
