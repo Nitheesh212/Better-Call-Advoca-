@@ -134,6 +134,7 @@ def stream_gemini_response(
             f"{target_model}:streamGenerateContent?alt=sse"
         )
         try:
+            yielded_any = False
             with requests.post(
                 url, headers=headers, json=payload, stream=True, timeout=timeout
             ) as resp:
@@ -148,7 +149,6 @@ def stream_gemini_response(
                     yield _friendly_error(resp.status_code, resp.text)
                     return
 
-                yielded_any = False
                 for raw_line in resp.iter_lines(decode_unicode=True):
                     if not raw_line or not raw_line.startswith("data:"):
                         continue
@@ -179,10 +179,14 @@ def stream_gemini_response(
                 yield last_error
                 return
         except requests.Timeout:
+            if yielded_any:
+                return
             last_error = "Gemini took too long to respond. Please try again."
             if attempt_idx < len(attempts) - 1:
                 continue
         except requests.RequestException as exc:
+            if yielded_any:
+                return
             last_error = f"Network error while contacting Gemini: {exc}"
             if attempt_idx < len(attempts) - 1:
                 continue
